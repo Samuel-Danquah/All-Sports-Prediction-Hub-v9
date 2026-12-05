@@ -1,0 +1,10 @@
+/* V8 lightweight trainable models; no external runtime dependencies. */
+const HubML=(()=>{
+const mean=a=>a.reduce((s,x)=>s+x,0)/Math.max(1,a.length);
+function ridge(rows,x,lambda=8){if(rows.length<8)return null;const n=x.length,m=x.map((_,j)=>mean(rows.map(r=>r.x[j]))),s=x.map((_,j)=>Math.max(1e-6,Math.sqrt(mean(rows.map(r=>(r.x[j]-m[j])**2))))),y=mean(rows.map(r=>r.y));const b=Array(n).fill(0),z=rows.map(r=>r.x.map((v,j)=>(v-m[j])/s[j]));for(let it=0;it<100;it++)for(let j=0;j<n;j++){let num=0,den=lambda;for(let i=0;i<rows.length;i++){let residual=rows[i].y-y-z[i].reduce((a,v,k)=>a+(k===j?0:v*b[k]),0);num+=z[i][j]*residual;den+=z[i][j]**2}b[j]=num/den}return y+x.reduce((a,v,j)=>a+b[j]*(v-m[j])/s[j],0)}
+const config={nba:[10,10,12],men:[5,7,16],women:[5,7,16],nfl:[5,4,18],cfb:[4,4,22]};
+function features(a,opp,home,date,window){const r=a.slice(0,window),o=opp.slice(0,window),pf=mean(r.map(g=>g.pf)),pa=mean(r.map(g=>g.pa));return [pf,pa,mean(r.slice(0,3).map(g=>g.pf))-pf,home,Math.min(21,Math.max(0,(Date.parse(date)-Date.parse(r[0].date))/86400000)),o.length?mean(o.map(g=>g.pa)):pa,o.length?mean(o.map(g=>g.pf)):pf,o.length?1:0]}
+let cacheKey='',cacheRows=[];
+function team(sport,histories,id,opp,home,date){const [window,min,lambda]=config[sport];const key=sport+JSON.stringify(histories);if(key!==cacheKey){cacheKey=key;cacheRows=[];for(const [tid,arr] of Object.entries(histories))for(let i=0;i<arr.length-3;i++){const g=arr[i],prior=arr.slice(i+1),other=(histories[g.opponentId]||[]).filter(o=>Date.parse(o.date)<Date.parse(g.date));cacheRows.push({x:features(prior,other,g.neutral?0:g.home?1:-1,g.date,window),y:g.pf})}}const a=histories[id]||[],o=histories[opp]||[];if(a.length<3||cacheRows.length<Math.max(12,min*3))return null;return ridge(cacheRows,features(a,o,home,date,window),lambda)}
+function prop(values,lambda=10){if(values.length<11)return null;const feat=a=>[mean(a.slice(0,3)),mean(a.slice(0,5)),mean(a.slice(0,10)),a[0]];const rows=[];for(let i=0;i<values.length-3;i++)rows.push({x:feat(values.slice(i+1)),y:values[i]});return ridge(rows,feat(values),lambda)}
+return {team,prop,ridge};})();
